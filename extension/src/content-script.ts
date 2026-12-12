@@ -5,6 +5,8 @@
  * for Canadian government webpages.
  */
 
+import { wrapAcronyms } from './acronyms';
+
 declare const browser: any;
 
 interface Config {
@@ -33,6 +35,9 @@ const CONFIG: Config = {
 class MapleClearContentScript {
   private panel: HTMLElement | null = null;
   private currentSelection: SelectionInfo | null = null;
+  // One server lookup per acronym per page: hovering the same acronym again
+  // (or several copies of it) reuses the first answer instead of re-querying.
+  private acronymLookups = new Map<string, Promise<any | null>>();
 
   /**
    * Call the inference server via the background worker so requests carry
@@ -417,36 +422,8 @@ class MapleClearContentScript {
   }
 
   private setupAcronymDetection(): void {
-    const acronymRegex = /\b[A-Z]{2,}\b/g;
-    
-    const textNodes = this.getTextNodes(document.body);
-    
-    textNodes.forEach(node => {
-      const text = node.textContent || '';
-      const matches = Array.from(text.matchAll(acronymRegex));
-      
-      if (matches.length > 0) {
-        let newHTML = '';
-        let lastIndex = 0;
+    wrapAcronyms(document.body);
 
-        matches.forEach((match: RegExpExecArray) => {
-          const acronym = match[0];
-          const index = match.index ?? 0;
-
-          newHTML += this.escapeHtml(text.substring(lastIndex, index));
-          newHTML += `<span class="mapleclear-acronym" data-acronym="${acronym}" title="Click to expand ${acronym}">${acronym}</span>`;
-          lastIndex = index + acronym.length;
-        });
-        newHTML += this.escapeHtml(text.substring(lastIndex));
-
-        if (node.parentElement && newHTML !== text) {
-          const wrapper = document.createElement('span');
-          wrapper.innerHTML = newHTML;
-          node.parentElement.replaceChild(wrapper, node);
-        }
-      }
-    });
-    
     document.addEventListener('mouseenter', this.handleAcronymHover.bind(this), true);
     document.addEventListener('mouseleave', this.handleAcronymLeave.bind(this), true);
     document.addEventListener('click', this.handleAcronymClick.bind(this), true);
@@ -482,26 +459,38 @@ class MapleClearContentScript {
 
   private async showAcronymTooltip(element: HTMLElement, acronym: string): Promise<void> {
     this.hideAcronymTooltip();
-    
-    try {
-      const response = await this.apiRequest('/expand-acronyms', { text: acronym });
 
-      if (response.ok) {
-        const data = response.data;
-        const expansion = data.acronyms?.[0];
-        
-        if (expansion) {
-          this.createTooltip(element, expansion);
-        } else {
-          this.createTooltip(element, this.getDemoAcronymExpansion(acronym));
-        }
-      } else {
-        this.createTooltip(element, this.getDemoAcronymExpansion(acronym));
-      }
-    } catch (error) {
-      console.log('Could not fetch acronym expansion:', error);
-      this.createTooltip(element, this.getDemoAcronymExpansion(acronym));
+    const expansion = await this.lookupAcronym(acronym);
+
+    // The pointer may have left while the lookup was in flight; the
+    // mouseleave handler has already run, so a tooltip created now would
+    // stay on screen until the next hover.
+    if (!element.isConnected || !element.matches(':hover')) {
+      return;
     }
+    this.hideAcronymTooltip();
+    this.createTooltip(element, expansion ?? this.getDemoAcronymExpansion(acronym));
+  }
+
+  private lookupAcronym(acronym: string): Promise<any | null> {
+    let lookup = this.acronymLookups.get(acronym);
+    if (!lookup) {
+      lookup = this.apiRequest('/expand-acronyms', { text: acronym })
+        .then((response) => (response.ok ? response.data?.acronyms?.[0] ?? null : null))
+        .catch((error) => {
+          console.log('Could not fetch acronym expansion:', error);
+          return null;
+        });
+      this.acronymLookups.set(acronym, lookup);
+      // A failed or empty answer (e.g. the server isn't running yet) is
+      // retried on the next hover rather than cached for the page's lifetime.
+      lookup.then((expansion) => {
+        if (expansion === null) {
+          this.acronymLookups.delete(acronym);
+        }
+      });
+    }
+    return lookup;
   }
 
   private getDemoAcronymExpansion(acronym: string): any {
@@ -623,22 +612,6 @@ class MapleClearContentScript {
       console.log('Could not expand acronym:', response.error ?? response.status);
       alert('MapleClear server not available. Please start the server or click the MapleClear extension icon.');
     }
-  }
-
-  private getTextNodes(element: Element): Text[] {
-    const textNodes: Text[] = [];
-    const walker = document.createTreeWalker(
-      element,
-      NodeFilter.SHOW_TEXT,
-      null
-    );
-    
-    let node;
-    while ((node = walker.nextNode())) {
-      textNodes.push(node as Text);
-    }
-    
-    return textNodes;
   }
 
   private async createSplitScreen(action: string, language: string, languageName: string): Promise<{ success: boolean; error?: string }> {
@@ -1050,62 +1023,10 @@ class MapleClearContentScript {
   }
 
   private setupAcronymDetectionInElement(element: HTMLElement): void {
-    const acronymRegex = /\b[A-Z]{2,}\b/g;
-    const textNodes = this.getTextNodes(element);
-    
-    textNodes.forEach((node: Text) => {
-      const text = node.textContent || '';
-      const matches = Array.from(text.matchAll(acronymRegex));
-      
-      if (matches.length > 0) {
-        let newHTML = '';
-        let lastIndex = 0;
-        matches.forEach((match: RegExpExecArray) => {
-          const acronym = match[0];
-          const index = match.index ?? 0;
-
-          newHTML += this.escapeHtml(text.substring(lastIndex, index));
-          newHTML += `<span class="mapleclear-acronym" data-acronym="${acronym}" title="Hover for definition">${acronym}</span>`;
-          lastIndex = index + acronym.length;
-        });
-        newHTML += this.escapeHtml(text.substring(lastIndex));
-
-        if (node.parentElement && newHTML !== text) {
-          const wrapper = document.createElement('span');
-          wrapper.innerHTML = newHTML;
-          node.parentElement.replaceChild(wrapper, node);
-        }
-      }
-    });
-
-    // Add event listeners specifically for this element
-    element.addEventListener('mouseenter', async (event) => {
-      const target = event.target as HTMLElement;
-      if (target?.classList.contains('mapleclear-acronym')) {
-        const acronym = target.dataset.acronym;
-        if (acronym) {
-          await this.showAcronymTooltip(target, acronym);
-        }
-      }
-    }, true);
-
-    element.addEventListener('mouseleave', (event) => {
-      const target = event.target as HTMLElement;
-      if (target?.classList.contains('mapleclear-acronym')) {
-        this.hideAcronymTooltip();
-      }
-    }, true);
-
-    element.addEventListener('click', async (event) => {
-      const target = event.target as HTMLElement;
-      if (target?.classList.contains('mapleclear-acronym')) {
-        event.preventDefault();
-        const acronym = target.dataset.acronym;
-        if (acronym) {
-          await this.expandAcronym(acronym);
-        }
-      }
-    }, true);
+    // Hover/click handling comes from the capturing listeners registered on
+    // document in setupAcronymDetection(). Registering them again here made
+    // every hover in the pane fire two lookups (and two alerts on click).
+    wrapAcronyms(element);
   }
 
   private removeSplitScreen(): void {
