@@ -22,6 +22,7 @@ jobs:
       # lives at the repo root and the install has to run from there.
       - run: npm ci
       - run: npm run lint:extension
+      - run: npm run test:extension
       - run: npm run build:extension
 
   server:
