@@ -468,6 +468,7 @@ class MapleClearContentScript {
     if (!element.isConnected || !element.matches(':hover')) {
       return;
     }
+    this.hideAcronymTooltip();
     this.createTooltip(element, expansion ?? this.getDemoAcronymExpansion(acronym));
   }
 
