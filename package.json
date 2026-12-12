@@ -6,7 +6,7 @@
   "scripts": {
     "build": "npm run build:extension && npm run build:server",
     "build:extension": "cd extension && npm run build",
-    "build:server": "cd server && python -m build",
+    "build:server": "python -m compileall -q server",
     "dev": "npm run dev:extension",
     "dev:extension": "cd extension && npm run dev",
     "test": "npm run test:extension && npm run test:server",

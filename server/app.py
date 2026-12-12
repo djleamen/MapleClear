@@ -8,7 +8,7 @@ maintains a local terminology cache.
 
 import os
 import re
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import List
 import sqlite3
@@ -19,7 +19,6 @@ try:
 except ImportError:
     pass  # python-dotenv not available, use system environment
 
-import aiosqlite  # type: ignore # pylint: disable=import-error
 import uvicorn  # type: ignore # pylint: disable=import-error
 from fastapi import (Depends,  # type: ignore # pylint: disable=import-error
                      FastAPI, HTTPException)
@@ -220,13 +219,6 @@ def get_backend() -> InferenceBackend:
     return app.state.backend
 
 
-async def get_terms_db():
-    """Get database connection for terms."""
-    db_path = Path(Config.TERMS_DB)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    return await aiosqlite.connect(db_path)
-
-
 @app.get("/health", response_model=HealthResponse)
 async def health_check(backend: InferenceBackend = Depends(get_backend)):
     """Health check endpoint with model information."""
@@ -286,8 +278,13 @@ async def translate_text(
 
 
 @app.post("/expand-acronyms", response_model=AcronymResponse)
-async def expand_acronyms(request: AcronymRequest):
-    """Find and expand acronyms in text."""
+def expand_acronyms(request: AcronymRequest):
+    """Find and expand acronyms in text.
+
+    A plain ``def`` endpoint: FastAPI runs it in its threadpool, so the
+    blocking sqlite3 calls don't stall the event loop that serves the
+    (much slower) simplify/translate requests.
+    """
     try:
         # Simple regex to find potential acronyms
         potential_acronyms = re.findall(r'\b[A-Z]{2,}\b', request.text)
@@ -296,11 +293,11 @@ async def expand_acronyms(request: AcronymRequest):
 
         # Try to connect to database
         try:
-            db_path = Path(Config.TERMS_DB)
-            db_path.parent.mkdir(parents=True, exist_ok=True)
-
-            # Use a simpler synchronous approach to avoid threading issues
-            with sqlite3.connect(db_path) as conn:
+            db_path = Path(Config.TERMS_DB).resolve()
+            # Read-only: a missing database is reported instead of being
+            # created empty (which would then hide the "run seed-terms" fix).
+            # closing() because sqlite3's own context manager only commits.
+            with closing(sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)) as conn:
                 cursor = conn.cursor()
 
                 for acronym in set(potential_acronyms):
