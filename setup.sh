@@ -14,23 +14,24 @@ if ! command -v node &> /dev/null; then
     exit 1
 fi
 
-if ! command -v /opt/homebrew/bin/python3.9 &> /dev/null; then
-    echo "❌ Python 3.9 not found. Please install Python 3.9 with: brew install python@3.9"
+echo "Node.js: $(node --version)"
+
+# Pick a Python interpreter. Override with PYTHON=/path/to/python ./setup.sh.
+# Newer versions are preferred; vLLM and llama.cpp need 3.10+.
+if [ -z "${PYTHON:-}" ]; then
+    for candidate in python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
+        if command -v "$candidate" &> /dev/null; then
+            PYTHON=$(command -v "$candidate")
+            break
+        fi
+    done
+fi
+
+if [ -z "${PYTHON:-}" ] || ! "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2> /dev/null; then
+    echo "❌ Python 3.9+ not found. Install it from https://www.python.org/downloads/ or set PYTHON=/path/to/python3"
     exit 1
 fi
 
-echo "Node.js: $(node --version)"
-# Find python3.9 in PATH or fallback to Homebrew path
-if command -v python3.9 &> /dev/null; then
-    PYTHON=$(command -v python3.9)
-elif [ -x /opt/homebrew/bin/python3.9 ]; then
-    PYTHON=/opt/homebrew/bin/python3.9
-else
-    echo "❌ Python 3.9 not found. Please install Python 3.9 (e.g., with: brew install python@3.9)"
-    exit 1
-fi
-
-echo "Node.js: $(node --version)"
 echo "Python: $($PYTHON --version)"
 
 # Install Node.js dependencies
@@ -84,7 +85,9 @@ cd extension
 if command -v pnpm &> /dev/null; then
     pnpm build
 else
-    npm run build:deps
+    # build:deps only copies static files into dist/; the full build also
+    # compiles the content script and background worker the extension needs.
+    npm run build
 fi
 cd ..
 

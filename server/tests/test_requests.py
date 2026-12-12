@@ -56,3 +56,43 @@ def test_health_reports_demo_mode_for_non_groq_backend(monkeypatch):
         data = client.get("/health").json()
     assert data["demo_mode"] is True
     assert data["local_mode"] is True
+
+
+def test_expand_acronyms_reads_seeded_database(monkeypatch, tmp_path):
+    """Known acronyms come back from the seeded terms database."""
+    import sqlite3
+
+    from fastapi.testclient import TestClient
+
+    from server import app as app_module
+
+    db_path = tmp_path / "terms.sqlite"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE acronyms (acronym TEXT, expansion TEXT, definition TEXT, source_url TEXT)")
+        conn.execute(
+            "INSERT INTO acronyms VALUES ('CRA', 'Canada Revenue Agency', 'Tax agency', 'https://www.canada.ca/')")
+    conn.close()
+
+    monkeypatch.setattr(app_module.Config, "TERMS_DB", str(db_path))
+    monkeypatch.delenv("GROQ", raising=False)
+    with TestClient(app_module.app) as client:
+        data = client.post("/expand-acronyms", json={"text": "Ask the CRA or the XYZ"}).json()
+    assert [a["acronym"] for a in data["acronyms"]] == ["CRA"]
+    assert data["acronyms"][0]["expansion"] == "Canada Revenue Agency"
+
+
+def test_expand_acronyms_does_not_create_missing_database(monkeypatch, tmp_path):
+    """A missing database is not created empty; lookups just return nothing."""
+    from fastapi.testclient import TestClient
+
+    from server import app as app_module
+
+    db_path = tmp_path / "missing" / "terms.sqlite"
+    monkeypatch.setattr(app_module.Config, "TERMS_DB", str(db_path))
+    monkeypatch.delenv("GROQ", raising=False)
+    with TestClient(app_module.app) as client:
+        response = client.post("/expand-acronyms", json={"text": "CRA"})
+    assert response.status_code == 200
+    assert response.json() == {"acronyms": []}
+    assert not db_path.exists()
