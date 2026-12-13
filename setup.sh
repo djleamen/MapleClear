@@ -10,7 +10,7 @@ echo "========================"
 echo "Checking requirements..."
 
 if ! command -v node &> /dev/null; then
-    echo "❌ Node.js not found. Please install Node.js 20+ from https://nodejs.org"
+    echo "❌ Node.js not found. Please install Node.js 22+ from https://nodejs.org"
     exit 1
 fi
 
@@ -32,7 +32,7 @@ if [ -z "${PYTHON:-}" ] || ! "$PYTHON" -c 'import sys; sys.exit(0 if sys.version
     exit 1
 fi
 
-echo "Python: $($PYTHON --version)"
+echo "Python: $("$PYTHON" --version)"
 
 # Install Node.js dependencies
 echo "Installing Node.js dependencies..."
@@ -46,7 +46,7 @@ fi
 
 # Set up Python virtual environment
 echo "Setting up Python environment..."
-$PYTHON -m venv .venv
+"$PYTHON" -m venv .venv
 source .venv/bin/activate
 
 # Install dependencies

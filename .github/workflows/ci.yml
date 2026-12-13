@@ -16,7 +16,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # jsdom 31 (extension tests) needs Node ^22.22.2 || >=24.15, and its
+          # undici dependency fails to load on Node 20.
+          node-version: 22
           cache: npm
       # extension/ is an npm workspace of the root package, so the lockfile
       # lives at the repo root and the install has to run from there.
