@@ -7,6 +7,10 @@ MapleClear is a browser extension that uses local AI inference to simplify compl
 Submitted to the [OpenAI Open Model Hackathon](https://openai.devpost.com)
 Categories: For Humanity (primary), Best Local Agent (secondary), Most Useful Fine-Tune (secondary)
 
+![Acronyms such as CCB and CRA highlighted on the demo benefits page](docs/acronyms.png)
+
+<img src="docs/popup.png" alt="The extension popup, showing that the server is in demo mode" width="400">
+
 ## Features
 
 - **Plain Language Simplification**: Convert complex government jargon into Grade 7 reading level
@@ -92,6 +96,8 @@ export MAPLECLEAR_MODEL_PATH=openai/gpt-oss-20b
 python -m uvicorn server.app:app --host 127.0.0.1 --port 11434
 ```
 
+**Demo mode:** with the Groq backend and no `GROQ` key, the server still starts, but returns canned sample text. The popup says so. Use it to try the interface, not the results.
+
 ### 3. Load Extension
 
 1. Open Chrome and navigate to `chrome://extensions/`
@@ -107,6 +113,7 @@ export MAPLECLEAR_BACKEND=groq        # Groq API (fast)
 export MAPLECLEAR_BACKEND=lmstudio    # LM Studio (Apple Silicon optimized)
 export MAPLECLEAR_BACKEND=huggingface # Local transformers
 export MAPLECLEAR_BACKEND=vllm        # Production inference
+export MAPLECLEAR_BACKEND=llama.cpp   # CPU inference
 ```
 
 ### Extension Development
@@ -136,7 +143,7 @@ MapleClear/
 ├── LICENSE                       # Apache 2.0 license
 ├── Makefile                      # Build automation
 ├── setup.sh                      # Environment setup
-├── .env                          # Environment variables
+├── .env                          # Environment variables (created by setup.sh)
 ├── .gitignore                    # Git ignore patterns
 │
 ├── server/                       # FastAPI backend
@@ -151,8 +158,9 @@ MapleClear/
 │   │   ├── lmstudio_backend.py     # LM Studio integration
 │   │   ├── vllm_backend.py         # vLLM inference
 │   │   └── llama_cpp.py            # llama.cpp integration
-│   └── prompts/
-│       └── schema.py           # Pydantic models
+│   ├── prompts/
+│   │   └── schema.py           # Pydantic models
+│   └── tests/                  # pytest suite
 │
 ├── extension/                  # Browser extension
 │   ├── package.json            # Extension dependencies
@@ -168,10 +176,12 @@ MapleClear/
 │   │   ├── panel.css           # Panel styling
 │   │   ├── content-script.ts   # Page interaction logic
 │   │   ├── content-styles.css  # Content script styling
+│   │   ├── acronyms.ts         # Acronym detection
 │   │   ├── background.ts       # Service worker
 │   │   └── browser-polyfill.js # Cross-browser compatibility
 │   └── dist/                   # Built extension files
 │
+├── data-cards/                   # Notes on terms, plain style and Indigenous content
 ├── tools/
 │   └── seed_terms.py         # Government acronym database
 │
