@@ -7,9 +7,7 @@ MapleClear is a browser extension that uses local AI inference to simplify compl
 Submitted to the [OpenAI Open Model Hackathon](https://openai.devpost.com)
 Categories: For Humanity (primary), Best Local Agent (secondary), Most Useful Fine-Tune (secondary)
 
-![Acronyms such as CCB and CRA highlighted on the demo benefits page](docs/acronyms.png)
-
-<img src="docs/popup.png" alt="The extension popup, showing that the server is in demo mode" width="400">
+**[Watch the demo video](https://youtu.be/l6j8aqHNVWY)**
 
 ## Features
 
